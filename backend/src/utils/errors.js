@@ -19,6 +19,21 @@ export class ValidationError extends AppError {
   }
 }
 
+/** Structurally valid request whose content cannot be processed (e.g. blank note). */
+export class UnprocessableError extends AppError {
+  constructor(code, message, details) {
+    super(422, code, message, details);
+    this.name = 'UnprocessableError';
+  }
+}
+
+export class PayloadTooLargeError extends AppError {
+  constructor(code, message, details) {
+    super(413, code, message, details);
+    this.name = 'PayloadTooLargeError';
+  }
+}
+
 export class NotFoundError extends AppError {
   constructor(message = 'Resource not found') {
     super(404, 'NOT_FOUND', message);
