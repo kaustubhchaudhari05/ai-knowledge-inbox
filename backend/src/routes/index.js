@@ -1,9 +1,11 @@
 import { Router } from 'express';
-import { getHealth } from '../controllers/healthController.js';
+import { createHealthController } from '../controllers/healthController.js';
 
-/** All routes under the /api prefix. */
-export function createApiRouter() {
+/** All routes under the /api prefix. `deps` holds shared resources (db, config, logger). */
+export function createApiRouter(deps) {
   const router = Router();
-  router.get('/health', getHealth);
+  const health = createHealthController(deps);
+
+  router.get('/health', health.getHealth);
   return router;
 }

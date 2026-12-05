@@ -13,7 +13,7 @@ after(async () => {
 test('GET /api/health returns ok with a request id', async () => {
   const res = await fetch(`${server.baseUrl}/api/health`);
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { status: 'ok' });
+  assert.deepEqual(await res.json(), { status: 'ok', database: 'connected' });
   assert.match(res.headers.get('x-request-id'), /^[0-9a-f-]{36}$/);
   assert.equal(res.headers.get('x-powered-by'), null);
 });

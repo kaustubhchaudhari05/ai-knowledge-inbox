@@ -11,7 +11,7 @@ const MAX_JSON_BODY = '1mb';
  * Builds the Express application without starting a server,
  * so tests can run it on a random port with their own config.
  */
-export function createApp({ config, logger }) {
+export function createApp({ config, logger, db }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -19,7 +19,7 @@ export function createApp({ config, logger }) {
   app.use(cors({ origin: config.corsOrigins }));
   app.use(express.json({ limit: MAX_JSON_BODY }));
 
-  app.use('/api', createApiRouter());
+  app.use('/api', createApiRouter({ config, logger, db }));
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));
