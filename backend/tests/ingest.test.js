@@ -1,7 +1,9 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { startTestServer } from './helpers/testServer.js';
+import { startTestServer, fakeUrlFetcher } from './helpers/testServer.js';
 import { INGEST_LIMITS } from '../src/validators/ingestValidator.js';
+import { createUrlFetcher } from '../src/services/urlFetcher.js';
+import { AppError } from '../src/utils/errors.js';
 
 let server;
 beforeEach(async () => {
@@ -99,9 +101,66 @@ test('enforces length limits', async () => {
   assert.equal(atLimit.status, 201);
 });
 
-test('validates URL requests and reports URL ingestion as not implemented yet', async () => {
+test('validates URL requests', async () => {
   await expectError(await postIngest({ sourceType: 'url' }), 400, 'VALIDATION_ERROR');
   await expectError(await postIngest({ sourceType: 'url', url: '  ' }), 422, 'EMPTY_CONTENT');
   await expectError(await postIngest({ sourceType: 'url', url: 'https://example.com', title: 't' }), 400, 'VALIDATION_ERROR');
-  await expectError(await postIngest({ sourceType: 'url', url: 'https://example.com' }), 501, 'NOT_IMPLEMENTED');
+  await expectError(await postIngest({ sourceType: 'url', url: 'not a url' }), 400, 'INVALID_URL');
+  await expectError(await postIngest({ sourceType: 'url', url: 'ftp://example.com/file' }), 400, 'INVALID_URL');
+});
+
+// URL ingestion through the API, with a fake fetcher (no real website).
+async function withFetcher(fetcher, run) {
+  await server.close();
+  server = await startTestServer({ urlFetcher: fetcher });
+  await run();
+}
+
+test('saves a URL with its extracted title and text', async () => {
+  const fetcher = fakeUrlFetcher({
+    finalUrl: 'https://example.com/articles/rag',
+    body: '<html><head><title>What is RAG?</title></head><body><nav>Menu</nav><p>RAG combines retrieval &amp; generation.</p><p>Second paragraph.</p></body></html>',
+  });
+  await withFetcher(fetcher, async () => {
+    const res = await postIngest({ sourceType: 'url', url: 'https://example.com/rag' });
+    assert.equal(res.status, 201);
+    const item = await res.json();
+    assert.equal(item.title, 'What is RAG?');
+    assert.equal(item.sourceType, 'url');
+    assert.equal(item.sourceUrl, 'https://example.com/articles/rag', 'stores the final URL after redirects');
+    assert.equal(item.content, 'RAG combines retrieval & generation.\n\nSecond paragraph.');
+    assert.deepEqual(fetcher.calls, ['https://example.com/rag']);
+  });
+});
+
+test('truncates very long pages to the content limit', async () => {
+  const paragraph = `${'word '.repeat(199)}word`; // 999 chars
+  const body = `<body>${`<p>${paragraph}</p>`.repeat(150)}</body>`; // ~150,000 chars of text
+  await withFetcher(fakeUrlFetcher({ body }), async () => {
+    const res = await postIngest({ sourceType: 'url', url: 'https://example.com/long' });
+    assert.equal(res.status, 201);
+    const item = await res.json();
+    assert.ok(item.content.length <= INGEST_LIMITS.contentMaxLength);
+    assert.ok(item.content.endsWith('word'), 'cut at a paragraph boundary');
+  });
+});
+
+test('returns 422 when no readable text can be extracted', async () => {
+  await withFetcher(fakeUrlFetcher({ body: '<html><body><script>app()</script></body></html>' }), async () => {
+    await expectError(await postIngest({ sourceType: 'url', url: 'https://example.com/app' }), 422, 'EXTRACTION_FAILED');
+  });
+});
+
+test('passes fetch errors through with their status', async () => {
+  const unreachable = new AppError(502, 'URL_UNREACHABLE', 'Could not connect to the website');
+  await withFetcher(fakeUrlFetcher(unreachable), async () => {
+    await expectError(await postIngest({ sourceType: 'url', url: 'https://down.example.com' }), 502, 'URL_UNREACHABLE');
+  });
+});
+
+test('the real fetcher refuses private addresses through the API', async () => {
+  await withFetcher(createUrlFetcher(), async () => {
+    await expectError(await postIngest({ sourceType: 'url', url: 'http://169.254.169.254/latest/meta-data/' }), 422, 'URL_NOT_ALLOWED');
+    await expectError(await postIngest({ sourceType: 'url', url: 'http://localhost:3001/api/health' }), 422, 'URL_NOT_ALLOWED');
+  });
 });

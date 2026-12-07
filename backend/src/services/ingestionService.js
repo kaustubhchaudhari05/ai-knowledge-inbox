@@ -1,12 +1,35 @@
-import { AppError } from '../utils/errors.js';
+import { UnprocessableError } from '../utils/errors.js';
+import { INGEST_LIMITS } from '../validators/ingestValidator.js';
+import { extractPageContent } from './contentExtractor.js';
+
+/** Cuts text to the content limit, preferring to end at a paragraph boundary. */
+function truncateContent(text, maxLength) {
+  if (text.length <= maxLength) return { content: text, truncated: false };
+  const slice = text.slice(0, maxLength);
+  const lastBreak = slice.lastIndexOf('\n\n');
+  const content = (lastBreak > maxLength * 0.8 ? slice.slice(0, lastBreak) : slice).trimEnd();
+  return { content, truncated: true };
+}
 
 /**
- * Ingestion workflow. Currently: save notes.
- * Later steps add URL extraction, chunking and embeddings here.
+ * Ingestion workflow: notes are saved as given; URLs are fetched server-side
+ * and their readable text extracted. Chunking and embeddings are added later.
  */
-export function createIngestionService({ itemRepository, logger }) {
+export function createIngestionService({ itemRepository, urlFetcher, logger }) {
   function ingestNote({ title, content }) {
-    return itemRepository.insert({ title, content, sourceType: 'note' });
+    return { item: itemRepository.insert({ title, content, sourceType: 'note' }), truncated: false };
+  }
+
+  async function ingestUrl({ url }) {
+    const page = await urlFetcher.fetchPage(url);
+    const { title, text } = extractPageContent(page);
+    if (text === '') {
+      throw new UnprocessableError('EXTRACTION_FAILED', 'No readable text could be extracted from this page');
+    }
+
+    const { content, truncated } = truncateContent(text, INGEST_LIMITS.contentMaxLength);
+    const item = itemRepository.insert({ title, content, sourceType: 'url', sourceUrl: page.finalUrl });
+    return { item, truncated };
   }
 
   return {
@@ -16,21 +39,27 @@ export function createIngestionService({ itemRepository, logger }) {
      */
     async ingest(request, { requestId } = {}) {
       const startedAt = Date.now();
+      try {
+        const { item, truncated } = request.sourceType === 'url' ? await ingestUrl(request) : ingestNote(request);
 
-      if (request.sourceType !== 'note') {
-        throw new AppError(501, 'NOT_IMPLEMENTED', 'URL ingestion is not available yet');
+        logger.info('ingestion completed', {
+          requestId,
+          itemId: item.id,
+          sourceType: item.sourceType,
+          contentLength: item.content.length,
+          truncated,
+          durationMs: Date.now() - startedAt,
+        });
+        return item;
+      } catch (err) {
+        logger.warn('ingestion failed', {
+          requestId,
+          sourceType: request.sourceType,
+          errorCode: err.code,
+          durationMs: Date.now() - startedAt,
+        });
+        throw err;
       }
-
-      const item = ingestNote(request);
-
-      logger.info('ingestion completed', {
-        requestId,
-        itemId: item.id,
-        sourceType: item.sourceType,
-        contentLength: item.content.length,
-        durationMs: Date.now() - startedAt,
-      });
-      return item;
     },
   };
 }

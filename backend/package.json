@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "cors": "2.8.6",
-    "express": "5.3.0"
+    "express": "5.3.0",
+    "node-html-parser": "9.0.7"
   }
 }

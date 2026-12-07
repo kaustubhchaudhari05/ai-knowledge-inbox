@@ -1,4 +1,5 @@
 import { ValidationError, UnprocessableError, PayloadTooLargeError } from '../utils/errors.js';
+import { parseHttpUrl } from '../utils/networkSafety.js';
 
 export const INGEST_LIMITS = Object.freeze({
   titleMaxLength: 200,
@@ -67,8 +68,9 @@ function validateUrlRequest(body) {
   if (url.length > INGEST_LIMITS.urlMaxLength) {
     throw new ValidationError(`url must be at most ${INGEST_LIMITS.urlMaxLength} characters`, { field: 'url' });
   }
-  // Protocol, host and SSRF checks happen in the URL step's fetcher.
-  return { sourceType: 'url', url };
+  // Syntax, protocol and credentials are checked here (400 INVALID_URL);
+  // private-address (SSRF) checks happen in the fetcher for every hop.
+  return { sourceType: 'url', url: parseHttpUrl(url).toString() };
 }
 
 /**

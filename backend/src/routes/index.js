@@ -6,10 +6,10 @@ import { createIngestionService } from '../services/ingestionService.js';
 import { validateBody } from '../middleware/validateBody.js';
 import { validateIngestRequest } from '../validators/ingestValidator.js';
 
-/** All routes under the /api prefix. `deps` holds shared resources (db, config, logger). */
-export function createApiRouter({ db, logger }) {
+/** All routes under the /api prefix. `deps` holds shared resources (db, logger, urlFetcher). */
+export function createApiRouter({ db, logger, urlFetcher }) {
   const itemRepository = createItemRepository(db);
-  const ingestionService = createIngestionService({ itemRepository, logger });
+  const ingestionService = createIngestionService({ itemRepository, urlFetcher, logger });
 
   const health = createHealthController({ db });
   const ingest = createIngestController({ ingestionService });

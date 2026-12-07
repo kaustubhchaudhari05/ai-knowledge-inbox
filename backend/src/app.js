@@ -3,6 +3,7 @@ import cors from 'cors';
 import { requestLogger } from './middleware/requestLogger.js';
 import { notFoundHandler, createErrorHandler } from './middleware/errorHandler.js';
 import { createApiRouter } from './routes/index.js';
+import { createUrlFetcher } from './services/urlFetcher.js';
 
 // Upper bound for any JSON body; per-field limits are enforced by validators.
 const MAX_JSON_BODY = '1mb';
@@ -11,7 +12,7 @@ const MAX_JSON_BODY = '1mb';
  * Builds the Express application without starting a server,
  * so tests can run it on a random port with their own config.
  */
-export function createApp({ config, logger, db }) {
+export function createApp({ config, logger, db, urlFetcher = createUrlFetcher() }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -19,7 +20,7 @@ export function createApp({ config, logger, db }) {
   app.use(cors({ origin: config.corsOrigins }));
   app.use(express.json({ limit: MAX_JSON_BODY }));
 
-  app.use('/api', createApiRouter({ config, logger, db }));
+  app.use('/api', createApiRouter({ config, logger, db, urlFetcher }));
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));
