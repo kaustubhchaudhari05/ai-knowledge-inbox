@@ -2,6 +2,7 @@ import { createApp } from '../../src/app.js';
 import { loadConfig } from '../../src/config/env.js';
 import { openDatabase } from '../../src/config/database.js';
 import { silentLogger } from '../../src/utils/logger.js';
+import { createFakeAiClient } from '../../src/services/ai/fakeAiClient.js';
 
 export function testConfig(overrides = {}) {
   return loadConfig({ AI_PROVIDER: 'fake', DATABASE_PATH: ':memory:', ...overrides });
@@ -36,8 +37,10 @@ export async function startTestServer({
   logger = silentLogger,
   db = openDatabase(':memory:'),
   urlFetcher = offlineUrlFetcher,
+  // Tests always use the offline fake AI client unless they pass their own.
+  aiClient = createFakeAiClient(),
 } = {}) {
-  const app = createApp({ config, logger, db, urlFetcher });
+  const app = createApp({ config, logger, db, urlFetcher, aiClient });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });
@@ -45,6 +48,7 @@ export async function startTestServer({
   return {
     baseUrl: `http://127.0.0.1:${port}`,
     db,
+    aiClient,
     close: () =>
       new Promise((resolve) => {
         server.close(() => {
