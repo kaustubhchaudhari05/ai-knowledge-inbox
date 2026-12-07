@@ -31,6 +31,7 @@ async function expectError(res, status, code) {
   assert.equal(body.error.code, code);
   assert.equal(typeof body.error.message, 'string');
   assert.equal(itemCount(), 0, 'nothing may be saved on error');
+  assert.equal(server.db.prepare('SELECT COUNT(*) AS n FROM chunks').get().n, 0, 'no chunks may be saved on error');
   return body;
 }
 
@@ -44,6 +45,7 @@ test('saves a note and returns 201 with the created item', async () => {
   assert.equal(item.content, 'RAG combines retrieval\nand generation.');
   assert.equal(item.sourceType, 'note');
   assert.equal(item.sourceUrl, null);
+  assert.equal(item.chunkCount, 1);
   assert.match(item.createdAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
 
   const row = server.db.prepare('SELECT * FROM items WHERE id = ?').get(item.id);

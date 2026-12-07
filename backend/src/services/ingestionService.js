@@ -1,6 +1,8 @@
+import { withTransaction } from '../config/database.js';
 import { UnprocessableError } from '../utils/errors.js';
 import { INGEST_LIMITS } from '../validators/ingestValidator.js';
 import { extractPageContent } from './contentExtractor.js';
+import { chunkText } from './chunkingService.js';
 
 /** Cuts text to the content limit, preferring to end at a paragraph boundary. */
 function truncateContent(text, maxLength) {
@@ -12,42 +14,59 @@ function truncateContent(text, maxLength) {
 }
 
 /**
- * Ingestion workflow: notes are saved as given; URLs are fetched server-side
- * and their readable text extracted. Chunking and embeddings are added later.
+ * Ingestion workflow:
+ *   1. prepare — build the document (fetch + extract for URLs) and chunk it;
+ *      all slow or failing work happens here, outside the database;
+ *   2. save    — insert the item and its chunks in one transaction.
+ * Embeddings are added to step 2 in the next phase.
  */
-export function createIngestionService({ itemRepository, urlFetcher, logger }) {
-  function ingestNote({ title, content }) {
-    return { item: itemRepository.insert({ title, content, sourceType: 'note' }), truncated: false };
+export function createIngestionService({ db, itemRepository, chunkRepository, urlFetcher, logger }) {
+  function prepareNote({ title, content }) {
+    return { title, content, sourceType: 'note', sourceUrl: null, truncated: false };
   }
 
-  async function ingestUrl({ url }) {
+  async function prepareUrl({ url }) {
     const page = await urlFetcher.fetchPage(url);
     const { title, text } = extractPageContent(page);
     if (text === '') {
       throw new UnprocessableError('EXTRACTION_FAILED', 'No readable text could be extracted from this page');
     }
-
     const { content, truncated } = truncateContent(text, INGEST_LIMITS.contentMaxLength);
-    const item = itemRepository.insert({ title, content, sourceType: 'url', sourceUrl: page.finalUrl });
-    return { item, truncated };
+    return { title, content, sourceType: 'url', sourceUrl: page.finalUrl, truncated };
+  }
+
+  function save(document, chunks) {
+    return withTransaction(db, () => {
+      const item = itemRepository.insert(document);
+      const savedChunks = chunkRepository.insertMany(item.id, chunks);
+      return { ...item, chunkCount: savedChunks.length };
+    });
   }
 
   return {
     /**
      * @param request normalised request from validateIngestRequest
      * @param context { requestId } for logging
+     * @returns the created item plus `chunkCount`
      */
     async ingest(request, { requestId } = {}) {
       const startedAt = Date.now();
       try {
-        const { item, truncated } = request.sourceType === 'url' ? await ingestUrl(request) : ingestNote(request);
+        const document = request.sourceType === 'url' ? await prepareUrl(request) : prepareNote(request);
+        const chunks = chunkText(document.content);
+        if (chunks.length === 0) {
+          throw new UnprocessableError('EMPTY_CONTENT', 'The content contains no text to store');
+        }
+
+        const item = save(document, chunks);
 
         logger.info('ingestion completed', {
           requestId,
           itemId: item.id,
           sourceType: item.sourceType,
           contentLength: item.content.length,
-          truncated,
+          truncated: document.truncated,
+          chunkCount: item.chunkCount,
           durationMs: Date.now() - startedAt,
         });
         return item;
