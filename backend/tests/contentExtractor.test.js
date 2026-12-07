@@ -50,6 +50,13 @@ test('uses <article> when it has enough text, otherwise the whole body', () => {
   assert.equal(shortArticle.text, 'Main body text\n\nTeaser');
 });
 
+test('does not repeat the title in the text of pages without <head> or <body>', () => {
+  assert.deepEqual(extractFromHtml('<title>Page</title><p>Readable page text.</p>', PAGE_URL), {
+    title: 'Page',
+    text: 'Readable page text.',
+  });
+});
+
 test('tolerates malformed HTML', () => {
   const { title, text } = extractFromHtml('<title>Broken<div><p>unclosed <span>tags</div><p>next & more', PAGE_URL);
   assert.equal(typeof title, 'string');

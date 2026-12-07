@@ -7,6 +7,8 @@ import { createChunkRepository } from '../src/repositories/chunkRepository.js';
 import { createIngestionService } from '../src/services/ingestionService.js';
 import { chunkText } from '../src/services/chunkingService.js';
 import { silentLogger } from '../src/utils/logger.js';
+import { createEmbeddingService } from '../src/services/embeddingService.js';
+import { createFakeAiClient } from '../src/services/ai/fakeAiClient.js';
 
 function longText(paragraphs = 12) {
   return Array.from({ length: paragraphs }, (_, i) => `Paragraph ${i}. ${'This sentence adds some length. '.repeat(12).trim()}`).join('\n\n');
@@ -93,6 +95,7 @@ test('if saving a chunk fails, the item is rolled back too', async () => {
       db,
       itemRepository: createItemRepository(db),
       chunkRepository: failingChunks,
+      embeddingService: createEmbeddingService({ aiClient: createFakeAiClient() }),
       urlFetcher: null,
       logger: silentLogger,
     });

@@ -92,6 +92,12 @@ export function extractFromHtml(html, pageUrl) {
   const title = extractTitle(root, pageUrl);
 
   for (const element of root.querySelectorAll(REMOVED_SELECTOR)) element.remove();
+  // The title is extracted separately, so its text must not appear in the content
+  // (it would for pages without <body>). An unclosed <title> is parsed as raw text
+  // holding the rest of the page, so it is only removed when it was closed.
+  if (/<\/title\s*>/i.test(html)) {
+    for (const titleElement of root.querySelectorAll('title')) titleElement.remove();
+  }
 
   const body = root.querySelector('body') ?? root;
   const main = root.querySelector('article') ?? root.querySelector('main') ?? root.querySelector('[role="main"]');

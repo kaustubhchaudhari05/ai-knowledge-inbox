@@ -15,12 +15,13 @@ function truncateContent(text, maxLength) {
 
 /**
  * Ingestion workflow:
- *   1. prepare — build the document (fetch + extract for URLs) and chunk it;
- *      all slow or failing work happens here, outside the database;
+ *   1. prepare — build the document (fetch + extract for URLs), chunk it and
+ *      embed the chunks; all slow or failing work happens here, outside the
+ *      database, so a failure (e.g. the AI provider is down) saves nothing;
  *   2. save    — insert the item and its chunks in one transaction.
- * Embeddings are added to step 2 in the next phase.
+ * Storing the vectors is added to step 2 in the next step.
  */
-export function createIngestionService({ db, itemRepository, chunkRepository, urlFetcher, logger }) {
+export function createIngestionService({ db, itemRepository, chunkRepository, embeddingService, urlFetcher, logger }) {
   function prepareNote({ title, content }) {
     return { title, content, sourceType: 'note', sourceUrl: null, truncated: false };
   }
@@ -58,6 +59,10 @@ export function createIngestionService({ db, itemRepository, chunkRepository, ur
           throw new UnprocessableError('EMPTY_CONTENT', 'The content contains no text to store');
         }
 
+        const embeddingStartedAt = Date.now();
+        const { model: embeddingModel } = await embeddingService.embedChunks(chunks);
+        const embeddingDurationMs = Date.now() - embeddingStartedAt;
+
         const item = save(document, chunks);
 
         logger.info('ingestion completed', {
@@ -67,6 +72,8 @@ export function createIngestionService({ db, itemRepository, chunkRepository, ur
           contentLength: item.content.length,
           truncated: document.truncated,
           chunkCount: item.chunkCount,
+          embeddingModel,
+          embeddingDurationMs,
           durationMs: Date.now() - startedAt,
         });
         return item;
