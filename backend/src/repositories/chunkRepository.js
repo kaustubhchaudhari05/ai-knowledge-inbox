@@ -26,5 +26,31 @@ export function createChunkRepository(db) {
     findByItemId(itemId) {
       return findByItemIdStatement.all(itemId).map(toChunk);
     },
+
+    /**
+     * Chunks with the item they come from, for citations. Unknown ids are
+     * skipped; the result is in no particular order.
+     * @returns [{ chunkId, itemId, chunkIndex, content, title, sourceType, sourceUrl }]
+     */
+    findSourcesByIds(chunkIds) {
+      if (chunkIds.length === 0) return [];
+      const placeholders = chunkIds.map(() => '?').join(', ');
+      const rows = db
+        .prepare(
+          `SELECT c.id AS chunk_id, c.item_id, c.chunk_index, c.content, i.title, i.source_type, i.source_url
+             FROM chunks c JOIN items i ON i.id = c.item_id
+            WHERE c.id IN (${placeholders})`,
+        )
+        .all(...chunkIds);
+      return rows.map((row) => ({
+        chunkId: row.chunk_id,
+        itemId: row.item_id,
+        chunkIndex: row.chunk_index,
+        content: row.content,
+        title: row.title,
+        sourceType: row.source_type,
+        sourceUrl: row.source_url,
+      }));
+    },
   };
 }
