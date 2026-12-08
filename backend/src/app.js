@@ -27,7 +27,7 @@ export function createApp({
   app.use(cors({ origin: config.corsOrigins }));
   app.use(express.json({ limit: MAX_JSON_BODY }));
 
-  app.use('/api', createApiRouter({ config, logger, db, urlFetcher, aiClient }));
+  app.use('/api', createApiRouter({ config, logger, db, urlFetcher, aiClient, retrievalConfig: config.retrieval }));
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

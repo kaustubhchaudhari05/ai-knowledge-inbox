@@ -1,5 +1,6 @@
 import { ValidationError, UnprocessableError, PayloadTooLargeError } from '../utils/errors.js';
 import { parseHttpUrl } from '../utils/networkSafety.js';
+import { isPlainObject, normaliseText, rejectUnknownFields, requireString } from './common.js';
 
 export const INGEST_LIMITS = Object.freeze({
   titleMaxLength: 200,
@@ -11,32 +12,6 @@ const ALLOWED_FIELDS = {
   note: ['sourceType', 'title', 'content'],
   url: ['sourceType', 'url'],
 };
-
-function isPlainObject(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-/** Trims and normalises Windows line endings. */
-function normaliseText(value) {
-  return value.replace(/\r\n?/g, '\n').trim();
-}
-
-function rejectUnknownFields(body, allowed) {
-  const unknown = Object.keys(body).filter((key) => !allowed.includes(key));
-  if (unknown.length > 0) {
-    throw new ValidationError(`Unknown field(s): ${unknown.join(', ')}`, { fields: unknown });
-  }
-}
-
-function requireString(body, field) {
-  if (body[field] === undefined || body[field] === null) {
-    throw new ValidationError(`${field} is required`, { field });
-  }
-  if (typeof body[field] !== 'string') {
-    throw new ValidationError(`${field} must be a string`, { field });
-  }
-  return body[field];
-}
 
 function validateNote(body) {
   rejectUnknownFields(body, ALLOWED_FIELDS.note);

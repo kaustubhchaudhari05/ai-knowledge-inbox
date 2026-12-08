@@ -98,7 +98,7 @@ test('answers from the retrieved chunks and returns them in source order', async
   const result = await queryService().answer('What is retrieval augmented generation?');
 
   assert.equal(result.outcome, 'answered');
-  assert.equal(result.answer, 'Fake answer based on the saved content [S1].');
+  assert.equal(result.answer, 'Fake answer based on the saved content [1].');
   assert.equal(result.matches[0].title, 'Learning RAG');
 
   const [call] = chatCalls();
@@ -107,7 +107,7 @@ test('answers from the retrieved chunks and returns them in source order', async
 
 test('with no saved content, returns a fixed message and calls no AI at all', async () => {
   const result = await queryService().answer('What is RAG?');
-  assert.deepEqual(result, { answer: NO_CONTENT_TEXT, outcome: 'no_content', matches: [] });
+  assert.deepEqual(result, { answer: NO_CONTENT_TEXT, sources: [], outcome: 'no_content', matches: [] });
   assert.equal(aiClient.calls.length, 0);
 });
 
@@ -122,7 +122,7 @@ test('with no relevant chunks, returns a fixed message and does not call the LLM
   });
 
   const result = await queryService().answer('quantum chromodynamics');
-  assert.deepEqual(result, { answer: NO_RELEVANT_CONTENT_TEXT, outcome: 'no_relevant_chunks', matches: [] });
+  assert.deepEqual(result, { answer: NO_RELEVANT_CONTENT_TEXT, sources: [], outcome: 'no_relevant_chunks', matches: [] });
   assert.equal(chatCalls().length, 0);
 });
 
