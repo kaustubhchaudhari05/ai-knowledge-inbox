@@ -4,6 +4,7 @@ import { startTestServer, fakeUrlFetcher } from './helpers/testServer.js';
 import { openDatabase } from '../src/config/database.js';
 import { createItemRepository } from '../src/repositories/itemRepository.js';
 import { createChunkRepository } from '../src/repositories/chunkRepository.js';
+import { createEmbeddingRepository } from '../src/repositories/embeddingRepository.js';
 import { createIngestionService } from '../src/services/ingestionService.js';
 import { chunkText } from '../src/services/chunkingService.js';
 import { silentLogger } from '../src/utils/logger.js';
@@ -95,6 +96,7 @@ test('if saving a chunk fails, the item is rolled back too', async () => {
       db,
       itemRepository: createItemRepository(db),
       chunkRepository: failingChunks,
+      embeddingRepository: createEmbeddingRepository(db),
       embeddingService: createEmbeddingService({ aiClient: createFakeAiClient() }),
       urlFetcher: null,
       logger: silentLogger,

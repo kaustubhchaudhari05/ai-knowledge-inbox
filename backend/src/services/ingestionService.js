@@ -18,10 +18,18 @@ function truncateContent(text, maxLength) {
  *   1. prepare — build the document (fetch + extract for URLs), chunk it and
  *      embed the chunks; all slow or failing work happens here, outside the
  *      database, so a failure (e.g. the AI provider is down) saves nothing;
- *   2. save    — insert the item and its chunks in one transaction.
- * Storing the vectors is added to step 2 in the next step.
+ *   2. save    — insert the item, its chunks and their vectors in one
+ *      transaction, so an item never exists without all of its embeddings.
  */
-export function createIngestionService({ db, itemRepository, chunkRepository, embeddingService, urlFetcher, logger }) {
+export function createIngestionService({
+  db,
+  itemRepository,
+  chunkRepository,
+  embeddingRepository,
+  embeddingService,
+  urlFetcher,
+  logger,
+}) {
   function prepareNote({ title, content }) {
     return { title, content, sourceType: 'note', sourceUrl: null, truncated: false };
   }
@@ -36,10 +44,14 @@ export function createIngestionService({ db, itemRepository, chunkRepository, em
     return { title, content, sourceType: 'url', sourceUrl: page.finalUrl, truncated };
   }
 
-  function save(document, chunks) {
+  /** `embeddings.vectors[i]` belongs to `chunks[i]`. */
+  function save(document, chunks, embeddings) {
     return withTransaction(db, () => {
       const item = itemRepository.insert(document);
       const savedChunks = chunkRepository.insertMany(item.id, chunks);
+      embeddingRepository.insertMany(
+        savedChunks.map((chunk, i) => ({ chunkId: chunk.id, vector: embeddings.vectors[i], model: embeddings.model })),
+      );
       return { ...item, chunkCount: savedChunks.length };
     });
   }
@@ -60,10 +72,10 @@ export function createIngestionService({ db, itemRepository, chunkRepository, em
         }
 
         const embeddingStartedAt = Date.now();
-        const { model: embeddingModel } = await embeddingService.embedChunks(chunks);
+        const embeddings = await embeddingService.embedChunks(chunks);
         const embeddingDurationMs = Date.now() - embeddingStartedAt;
 
-        const item = save(document, chunks);
+        const item = save(document, chunks, embeddings);
 
         logger.info('ingestion completed', {
           requestId,
@@ -72,7 +84,7 @@ export function createIngestionService({ db, itemRepository, chunkRepository, em
           contentLength: item.content.length,
           truncated: document.truncated,
           chunkCount: item.chunkCount,
-          embeddingModel,
+          embeddingModel: embeddings.model,
           embeddingDurationMs,
           durationMs: Date.now() - startedAt,
         });
