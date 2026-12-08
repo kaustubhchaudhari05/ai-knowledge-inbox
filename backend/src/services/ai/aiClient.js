@@ -3,7 +3,8 @@ import { createOpenAiCompatibleClient } from './openAiCompatibleClient.js';
 
 /**
  * Creates the AI client selected by AI_PROVIDER.
- * Every client exposes: provider, embeddingModel, embed(texts) → number[][].
+ * Every client exposes: provider, embeddingModel, chatModel,
+ *   embed(texts) → number[][], chat(messages) → { text, finishReason }.
  */
 export function createAiClient(config, logger) {
   if (config.ai.provider === 'fake') return createFakeAiClient();
@@ -11,6 +12,7 @@ export function createAiClient(config, logger) {
     apiKey: config.ai.apiKey,
     baseUrl: config.ai.baseUrl,
     embeddingModel: config.ai.embeddingModel,
+    chatModel: config.ai.chatModel,
     logger,
   });
 }

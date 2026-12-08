@@ -4,9 +4,13 @@
  * Embeddings are deterministic "hashed bag of words" vectors: texts that share
  * words get similar vectors, so retrieval behaves sensibly in tests. A distinct
  * model name keeps fake vectors from ever being compared with real ones.
+ *
+ * Chat answers are scripted: by default the answer cites the first source
+ * label ([S1], [S2], ...) found in the prompt, or says it has no answer.
  */
 export const FAKE_EMBEDDING_MODEL = 'fake-embedding-v1';
 export const FAKE_EMBEDDING_DIMENSIONS = 64;
+export const FAKE_CHAT_MODEL = 'fake-chat-v1';
 
 /** 32-bit FNV-1a hash. */
 function hash(text) {
@@ -33,17 +37,33 @@ export function fakeEmbedding(text) {
   return vector.map((value) => value / norm);
 }
 
-export function createFakeAiClient() {
+/** Default scripted answer: cites the first source label in the last message. */
+export function defaultFakeChatReply(messages) {
+  const label = messages.at(-1)?.content.match(/\[S\d+\]/)?.[0];
+  return label ? `Fake answer based on the saved content ${label}.` : 'The saved content does not contain the answer.';
+}
+
+/**
+ * @param options.chatReply string, or (messages) => string, used as the chat answer
+ */
+export function createFakeAiClient({ chatReply = defaultFakeChatReply } = {}) {
   const calls = [];
   return {
     provider: 'fake',
     embeddingModel: FAKE_EMBEDDING_MODEL,
-    /** Inputs of every embed() call, for test assertions. */
+    chatModel: FAKE_CHAT_MODEL,
+    /** Inputs of every call, for test assertions. */
     calls,
 
     async embed(texts) {
       calls.push({ operation: 'embed', texts: [...texts] });
       return texts.map(fakeEmbedding);
+    },
+
+    async chat(messages) {
+      calls.push({ operation: 'chat', messages: structuredClone(messages) });
+      const text = typeof chatReply === 'function' ? chatReply(messages) : chatReply;
+      return { text, finishReason: 'stop' };
     },
   };
 }

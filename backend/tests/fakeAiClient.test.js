@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createFakeAiClient, fakeEmbedding, FAKE_EMBEDDING_DIMENSIONS, FAKE_EMBEDDING_MODEL } from '../src/services/ai/fakeAiClient.js';
+import { createFakeAiClient, fakeEmbedding, FAKE_EMBEDDING_DIMENSIONS, FAKE_EMBEDDING_MODEL, FAKE_CHAT_MODEL } from '../src/services/ai/fakeAiClient.js';
 
 function cosine(a, b) {
   return a.reduce((sum, value, i) => sum + value * b[i], 0) / (Math.hypot(...a) * Math.hypot(...b));
@@ -38,4 +38,23 @@ test('the client embeds in order, records calls and uses its own model name', as
   assert.equal(client.embeddingModel, FAKE_EMBEDDING_MODEL);
   assert.equal(client.provider, 'fake');
   assert.deepEqual(await client.embed([]), []);
+});
+
+test('chat returns a deterministic answer citing the first source label', async () => {
+  const client = createFakeAiClient();
+  const messages = [{ role: 'system', content: 'rules' }, { role: 'user', content: 'Sources: [S2] x [S1] y\nQuestion: q' }];
+  assert.equal(client.chatModel, FAKE_CHAT_MODEL);
+  assert.deepEqual(await client.chat(messages), { text: 'Fake answer based on the saved content [S2].', finishReason: 'stop' });
+  assert.deepEqual(client.calls, [{ operation: 'chat', messages }]);
+});
+
+test('chat says it has no answer when the prompt has no sources', async () => {
+  const { text } = await createFakeAiClient().chat([{ role: 'user', content: 'Question only' }]);
+  assert.equal(text, 'The saved content does not contain the answer.');
+});
+
+test('chat answers can be scripted with a string or a function', async () => {
+  assert.equal((await createFakeAiClient({ chatReply: 'Fixed.' }).chat([])).text, 'Fixed.');
+  const echo = createFakeAiClient({ chatReply: (messages) => `${messages.length} messages` });
+  assert.equal((await echo.chat([{ role: 'user', content: 'a' }])).text, '1 messages');
 });

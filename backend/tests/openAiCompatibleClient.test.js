@@ -62,6 +62,7 @@ function client(options = {}) {
     apiKey: API_KEY,
     baseUrl,
     embeddingModel: 'test-model',
+    chatModel: 'test-chat-model',
     logger: silentLogger,
     maxRetries: 0,
     ...options,
@@ -188,7 +189,75 @@ test('logs requests without input text or the API key', async () => {
 
 test('createAiClient picks the client from AI_PROVIDER', () => {
   assert.equal(createAiClient(loadConfig({ AI_PROVIDER: 'fake' }), silentLogger).provider, 'fake');
-  const real = createAiClient(loadConfig({ AI_API_KEY: API_KEY, EMBEDDING_MODEL: 'm' }), silentLogger);
+  const real = createAiClient(loadConfig({ AI_API_KEY: API_KEY, EMBEDDING_MODEL: 'm', CHAT_MODEL: 'c' }), silentLogger);
   assert.equal(real.provider, 'openai-compatible');
   assert.equal(real.embeddingModel, 'm');
+  assert.equal(real.chatModel, 'c');
+});
+
+// --- Chat completions ------------------------------------------------------------
+
+function chatCompletion(content, finishReason = 'stop') {
+  return {
+    id: 'chatcmpl-test',
+    object: 'chat.completion',
+    created: 0,
+    model: 'test-chat-model',
+    choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: finishReason }],
+    usage: { prompt_tokens: 120, completion_tokens: 15, total_tokens: 135 },
+  };
+}
+
+const MESSAGES = [
+  { role: 'system', content: 'Answer from the sources.' },
+  { role: 'user', content: 'Sources: [S1] private note text\n\nQuestion: what?' },
+];
+
+test('chat sends the model, messages and a low temperature to /chat/completions', async () => {
+  respond = (body, req, res) => sendJson(res, 200, chatCompletion('  The answer [S1].  '));
+  const answer = await client().chat(MESSAGES);
+
+  assert.deepEqual(answer, { text: 'The answer [S1].', finishReason: 'stop' });
+  const [request] = requests;
+  assert.equal(request.url, '/v1/chat/completions');
+  assert.equal(request.headers.authorization, `Bearer ${API_KEY}`);
+  assert.equal(request.body.model, 'test-chat-model');
+  assert.deepEqual(request.body.messages, MESSAGES);
+  assert.equal(request.body.temperature, 0.2);
+});
+
+test('chat rejects an empty or missing answer', async () => {
+  for (const body of [chatCompletion('   ', 'length'), chatCompletion(null, 'content_filter'), { choices: [] }]) {
+    respond = (b, req, res) => sendJson(res, 200, body);
+    await rejectsWith(client().chat(MESSAGES), 502, 'AI_INVALID_RESPONSE');
+  }
+});
+
+test('chat maps provider errors like embeddings do', async () => {
+  respond = (body, req, res) => sendJson(res, 429, { error: { message: 'quota' } }, { 'retry-after': '7' });
+  await rejectsWith(client().chat(MESSAGES), 429, 'AI_RATE_LIMITED');
+  respond = (body, req, res) => sendJson(res, 404, { error: { message: 'model not found' } });
+  await rejectsWith(client().chat(MESSAGES), 502, 'AI_REQUEST_REJECTED');
+  respond = (body, req, res) => sendJson(res, 503, { error: { message: 'overloaded' } });
+  await rejectsWith(client().chat(MESSAGES), 502, 'AI_PROVIDER_ERROR');
+});
+
+test('chat logs token usage but never the messages or the answer', async () => {
+  const lines = [];
+  const logger = createLogger({ write: (line) => lines.push(line) });
+  respond = (body, req, res) => sendJson(res, 200, chatCompletion('secret answer text'));
+  await client({ logger }).chat(MESSAGES);
+
+  const output = lines.join('\n');
+  assert.ok(!output.includes('private note text'));
+  assert.ok(!output.includes('secret answer text'));
+  assert.ok(!output.includes(API_KEY));
+  const entry = JSON.parse(lines[0]);
+  assert.equal(entry.operation, 'chat');
+  assert.equal(entry.model, 'test-chat-model');
+  assert.equal(entry.messageCount, 2);
+  assert.equal(entry.promptTokens, 120);
+  assert.equal(entry.completionTokens, 15);
+  assert.equal(entry.finishReason, 'stop');
+  assert.equal(entry.outcome, 'success');
 });

@@ -5,6 +5,7 @@ export const AI_CLIENT_DEFAULTS = Object.freeze({
   timeoutMs: 30_000,
   maxRetries: 2, // the SDK retries 408/409/429/5xx and connection errors with backoff
   embeddingBatchSize: 100, // Gemini accepts at most 100 inputs per embeddings request
+  chatTemperature: 0.2, // low: answers should stick to the sources
 });
 
 function retryAfterSeconds(err) {
@@ -68,14 +69,25 @@ function readEmbeddings(response, expectedCount) {
   });
 }
 
+/** Checks a chat completion response and returns the answer text. */
+function readChatCompletion(response) {
+  const choice = response?.choices?.[0];
+  const text = choice?.message?.content;
+  if (typeof text !== 'string' || text.trim() === '') {
+    throw invalidResponse(`empty answer (finish reason: ${choice?.finish_reason ?? 'unknown'})`);
+  }
+  return { text: text.trim(), finishReason: choice.finish_reason ?? null };
+}
+
 /**
  * AI client for any OpenAI-compatible API (Gemini's compatibility endpoint by default).
- * Never logs input text or the API key.
+ * Never logs input text, answers or the API key.
  */
 export function createOpenAiCompatibleClient({
   apiKey,
   baseUrl,
   embeddingModel,
+  chatModel,
   logger,
   timeoutMs = AI_CLIENT_DEFAULTS.timeoutMs,
   maxRetries = AI_CLIENT_DEFAULTS.maxRetries,
@@ -83,27 +95,22 @@ export function createOpenAiCompatibleClient({
 }) {
   const client = new OpenAI({ apiKey, baseURL: baseUrl ?? undefined, timeout: timeoutMs, maxRetries });
 
-  async function embedBatch(texts) {
+  /**
+   * Runs one provider request, logs it (one `ai request` line) and maps errors.
+   * `request()` returns `{ result, fields }`; `fields` are extra safe log fields.
+   */
+  async function logged(operation, model, baseFields, request) {
     const startedAt = Date.now();
     try {
-      // 'float' explicitly: the SDK default (base64) is not supported by every compatible provider.
-      const response = await client.embeddings.create({ model: embeddingModel, input: texts, encoding_format: 'float' });
-      const vectors = readEmbeddings(response, texts.length);
-      logger.info('ai request', {
-        operation: 'embed',
-        model: embeddingModel,
-        inputCount: texts.length,
-        dimensions: vectors[0].length,
-        durationMs: Date.now() - startedAt,
-        outcome: 'success',
-      });
-      return vectors;
+      const { result, fields } = await request();
+      logger.info('ai request', { operation, model, ...baseFields, ...fields, durationMs: Date.now() - startedAt, outcome: 'success' });
+      return result;
     } catch (err) {
       const aiError = toAiError(err);
       logger.warn('ai request', {
-        operation: 'embed',
-        model: embeddingModel,
-        inputCount: texts.length,
+        operation,
+        model,
+        ...baseFields,
         durationMs: Date.now() - startedAt,
         outcome: 'failure',
         errorCode: aiError.code,
@@ -113,9 +120,19 @@ export function createOpenAiCompatibleClient({
     }
   }
 
+  function embedBatch(texts) {
+    return logged('embed', embeddingModel, { inputCount: texts.length }, async () => {
+      // 'float' explicitly: the SDK default (base64) is not supported by every compatible provider.
+      const response = await client.embeddings.create({ model: embeddingModel, input: texts, encoding_format: 'float' });
+      const vectors = readEmbeddings(response, texts.length);
+      return { result: vectors, fields: { dimensions: vectors[0].length } };
+    });
+  }
+
   return {
     provider: 'openai-compatible',
     embeddingModel,
+    chatModel,
 
     /** Returns one vector per input text, in the same order. */
     async embed(texts) {
@@ -127,6 +144,26 @@ export function createOpenAiCompatibleClient({
         throw invalidResponse('embeddings have different dimensions');
       }
       return vectors;
+    },
+
+    /**
+     * One chat completion.
+     * @param messages [{ role: 'system' | 'user', content }]
+     * @returns {{ text: string, finishReason: string | null }}
+     */
+    chat(messages, { temperature = AI_CLIENT_DEFAULTS.chatTemperature } = {}) {
+      return logged('chat', chatModel, { messageCount: messages.length }, async () => {
+        const response = await client.chat.completions.create({ model: chatModel, messages, temperature });
+        const answer = readChatCompletion(response);
+        return {
+          result: answer,
+          fields: {
+            finishReason: answer.finishReason,
+            promptTokens: response.usage?.prompt_tokens,
+            completionTokens: response.usage?.completion_tokens,
+          },
+        };
+      });
     },
   };
 }
