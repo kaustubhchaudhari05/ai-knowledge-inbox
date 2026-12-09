@@ -1,13 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HomePage from './HomePage.jsx';
 import { listItems, deleteItem } from '../services/itemService.js';
 import { saveNote } from '../services/ingestService.js';
+import { askQuestion } from '../services/queryService.js';
 import { ApiError } from '../services/apiClient.js';
 
 vi.mock('../services/itemService.js', () => ({ listItems: vi.fn(), deleteItem: vi.fn() }));
 vi.mock('../services/ingestService.js', () => ({ saveNote: vi.fn(), saveUrl: vi.fn() }));
+vi.mock('../services/queryService.js', () => ({ askQuestion: vi.fn() }));
 
 const RAG = { id: 1, title: 'Learning RAG', sourceType: 'note', sourceUrl: null, createdAt: '2026-12-08T09:00:00.000Z' };
 const GARDEN = { id: 2, title: 'Gardening', sourceType: 'note', sourceUrl: null, createdAt: '2026-12-09T09:00:00.000Z' };
@@ -92,5 +94,26 @@ describe('HomePage — saved knowledge', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Cannot reach the server.');
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Learning RAG')).toBeInTheDocument();
+  });
+});
+
+describe('HomePage — ask AI', () => {
+  it('answers a question about saved content with its sources', async () => {
+    const user = userEvent.setup();
+    listItems.mockResolvedValue([RAG]);
+    askQuestion.mockResolvedValue({
+      answer: 'RAG combines retrieval and generation [1].',
+      sources: [{ itemId: 1, title: 'Learning RAG', chunkId: 5, snippet: 'RAG combines…', similarity: 0.91 }],
+    });
+    render(<HomePage />);
+    await screen.findByText('Learning RAG');
+
+    const askSection = screen.getByRole('region', { name: 'Ask AI' });
+    await user.type(within(askSection).getByLabelText('Question'), 'What is RAG?');
+    await user.click(within(askSection).getByRole('button', { name: 'Ask' }));
+
+    expect(await within(askSection).findByText(/RAG combines retrieval and generation/)).toBeInTheDocument();
+    expect(within(askSection).getByRole('link', { name: 'Source 1: Learning RAG' })).toBeInTheDocument();
+    expect(within(askSection).getByText('similarity 0.91')).toBeInTheDocument();
   });
 });
