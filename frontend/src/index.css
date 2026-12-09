@@ -244,3 +244,78 @@ button:focus-visible,
   display: grid;
   gap: 16px;
 }
+
+/* --- Saved knowledge ------------------------------------------------------ */
+
+.saved-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.saved-item {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.saved-item:first-child {
+  border-top: 0;
+}
+
+.saved-item__main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.saved-item__title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.saved-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  font-size: 0.85rem;
+  color: var(--color-muted);
+}
+
+.saved-item__meta a {
+  color: var(--color-primary);
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  padding: 0 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+}
+
+.badge--url {
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.empty-state {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.button--small {
+  padding: 4px 10px;
+  font-size: 0.85rem;
+}
+
+.button--danger {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+}

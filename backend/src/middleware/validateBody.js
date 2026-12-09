@@ -8,3 +8,11 @@ export function validateBody(validator) {
     next();
   };
 }
+
+/** Same for route params: stores `validator(req.params)` in req.validatedParams. */
+export function validateParams(validator) {
+  return (req, res, next) => {
+    req.validatedParams = validator(req.params);
+    next();
+  };
+}
