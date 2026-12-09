@@ -5,7 +5,7 @@ import { useItems } from '../hooks/useItems.js';
 
 /** Main page: add content and saved knowledge on one side, Ask AI on the other (stacked on small screens). */
 export default function HomePage() {
-  const { items, status, error, refresh, deleteItem, deletingIds, deleteError } = useItems();
+  const { items, status, error, refresh, deleteItem, deletingIds, deleteError, deletedIds } = useItems();
 
   return (
     <div className="home">
@@ -34,7 +34,7 @@ export default function HomePage() {
       <div className="home__column">
         <section className="card" aria-labelledby="ask-heading">
           <h2 id="ask-heading">Ask AI</h2>
-          <AskQuestionForm />
+          <AskQuestionForm deletedItemIds={deletedIds} />
         </section>
       </div>
     </div>

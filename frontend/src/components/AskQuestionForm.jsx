@@ -4,8 +4,11 @@ import { LIMITS } from '../utils/limits.js';
 import AnswerView from './AnswerView.jsx';
 import StatusMessage from './StatusMessage.jsx';
 
-/** "Ask AI" section: question input, loading state, answer with citations and sources. */
-export default function AskQuestionForm() {
+/**
+ * "Ask AI" section: question input, loading state, answer with citations and sources.
+ * @param {{ deletedItemIds?: Set<number> }} props items deleted since the answer; their sources are marked
+ */
+export default function AskQuestionForm({ deletedItemIds }) {
   const [question, setQuestion] = useState('');
   const [validationError, setValidationError] = useState(null);
   const { status, question: askedQuestion, result, error, ask } = useAskQuestion();
@@ -50,7 +53,14 @@ export default function AskQuestionForm() {
         {!validationError && status === 'error' && <StatusMessage type="error">{error.message}</StatusMessage>}
       </form>
 
-      {status === 'success' && <AnswerView question={askedQuestion} answer={result.answer} sources={result.sources} />}
+      {status === 'success' && (
+        <AnswerView
+          question={askedQuestion}
+          answer={result.answer}
+          sources={result.sources}
+          isDeleted={(itemId) => deletedItemIds?.has(itemId) ?? false}
+        />
+      )}
     </div>
   );
 }

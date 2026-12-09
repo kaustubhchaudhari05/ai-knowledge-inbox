@@ -117,3 +117,31 @@ describe('HomePage — ask AI', () => {
     expect(within(askSection).getByText('similarity 0.91')).toBeInTheDocument();
   });
 });
+
+describe('HomePage — ask AI after a delete', () => {
+  it('marks a cited source as deleted when its item is deleted', async () => {
+    const user = userEvent.setup();
+    listItems.mockResolvedValue([GARDEN, RAG]);
+    deleteItem.mockResolvedValue();
+    askQuestion.mockResolvedValue({
+      answer: 'RAG combines retrieval and generation [1].',
+      sources: [{ itemId: 1, title: 'Learning RAG', chunkId: 5, snippet: 'RAG combines…', similarity: 0.91 }],
+    });
+    render(<HomePage />);
+    await screen.findByText('Gardening');
+
+    const askSection = screen.getByRole('region', { name: 'Ask AI' });
+    await user.type(within(askSection).getByLabelText('Question'), 'What is RAG?');
+    await user.click(within(askSection).getByRole('button', { name: 'Ask' }));
+    await within(askSection).findByText(/RAG combines retrieval and generation/);
+    expect(within(askSection).queryByText('deleted')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Delete Gardening' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete Gardening' })).not.toBeInTheDocument());
+    expect(within(askSection).queryByText('deleted')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Delete Learning RAG' }));
+    expect(await within(askSection).findByText('deleted')).toBeInTheDocument();
+    expect(within(askSection).getByRole('listitem')).toHaveClass('source--deleted');
+  });
+});

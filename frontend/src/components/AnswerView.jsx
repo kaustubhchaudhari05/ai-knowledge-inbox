@@ -22,7 +22,7 @@ export function splitCitations(answer, sourceCount) {
 }
 
 /** The question that was asked, the answer with linked citations, and its sources. */
-export default function AnswerView({ question, answer, sources }) {
+export default function AnswerView({ question, answer, sources, isDeleted }) {
   const idPrefix = `source-${useId().replace(/:/g, '')}`;
 
   return (
@@ -50,7 +50,7 @@ export default function AnswerView({ question, answer, sources }) {
       {sources.length > 0 ? (
         <>
           <h3 className="answer__sources-heading">Sources</h3>
-          <SourceList sources={sources} idPrefix={idPrefix} />
+          <SourceList sources={sources} idPrefix={idPrefix} isDeleted={isDeleted} />
         </>
       ) : (
         <p className="hint">No saved content was used for this answer.</p>

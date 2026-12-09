@@ -6,7 +6,7 @@ test('uses defaults with the fake provider', () => {
   const config = loadConfig({ AI_PROVIDER: 'fake' });
   assert.equal(config.port, 3001);
   assert.equal(config.retrieval.topK, 5);
-  assert.equal(config.retrieval.similarityThreshold, 0.3);
+  assert.equal(config.retrieval.similarityThreshold, 0.5);
   assert.equal(config.ai.embeddingModel, 'gemini-embedding-001');
   assert.deepEqual(config.corsOrigins, ['http://localhost:5173']);
 });

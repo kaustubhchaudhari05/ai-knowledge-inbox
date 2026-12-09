@@ -420,3 +420,9 @@ button:focus-visible,
   border-left: 3px solid var(--color-border);
   overflow-wrap: anywhere;
 }
+
+.source--deleted .source__title,
+.source--deleted .source__snippet {
+  text-decoration: line-through;
+  opacity: 0.7;
+}

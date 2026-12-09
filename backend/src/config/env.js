@@ -88,11 +88,11 @@ export function loadConfig(env = process.env) {
       apiKey: aiApiKey,
       baseUrl: readUrl(env, 'AI_BASE_URL', problems),
       embeddingModel: readString(env, 'EMBEDDING_MODEL', 'gemini-embedding-001'),
-      chatModel: readString(env, 'CHAT_MODEL', 'gemini-2.5-flash'),
+      chatModel: readString(env, 'CHAT_MODEL', 'gemini-3.5-flash-lite'),
     },
     retrieval: {
       topK: readInteger(env, 'TOP_K', 5, { min: 1, max: 20 }, problems),
-      similarityThreshold: readNumber(env, 'SIMILARITY_THRESHOLD', 0.3, { min: 0, max: 1 }, problems),
+      similarityThreshold: readNumber(env, 'SIMILARITY_THRESHOLD', 0.5, { min: 0, max: 1 }, problems),
     },
   };
 
