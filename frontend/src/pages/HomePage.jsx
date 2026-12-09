@@ -1,12 +1,16 @@
+import AddContentForm from '../components/AddContentForm.jsx';
+
 /**
- * Main page. The Add Content, Saved Knowledge and Ask AI sections
- * are added in Phase 5.
+ * Main page. The Saved Knowledge and Ask AI sections are added in the next
+ * Phase 5 steps.
  */
 export default function HomePage() {
   return (
-    <section className="card">
-      <h2>Welcome</h2>
-      <p>Save notes and web pages, then ask questions about them.</p>
-    </section>
+    <div className="home">
+      <section className="card" aria-labelledby="add-content-heading">
+        <h2 id="add-content-heading">Add content</h2>
+        <AddContentForm />
+      </section>
+    </div>
   );
 }
