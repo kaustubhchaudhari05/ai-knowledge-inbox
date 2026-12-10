@@ -79,7 +79,7 @@ export function createIngestionService({
         }
 
         const embeddingStartedAt = Date.now();
-        const embeddings = await embeddingService.embedChunks(chunks);
+        const embeddings = await embeddingService.embedChunks(chunks, { requestId });
         const embeddingDurationMs = Date.now() - embeddingStartedAt;
 
         const item = save(document, chunks, embeddings);

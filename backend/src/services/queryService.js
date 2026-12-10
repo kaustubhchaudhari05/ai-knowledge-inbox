@@ -40,7 +40,7 @@ export function createQueryService({ retrievalService, aiClient, logger }) {
         }
 
         const llmStartedAt = Date.now();
-        const { text } = await aiClient.chat(buildRagMessages(question, matches));
+        const { text } = await aiClient.chat(buildRagMessages(question, matches), { requestId });
         llmDurationMs = Date.now() - llmStartedAt;
         const { answer, sources } = buildCitedAnswer(text, matches);
         sourceCount = sources.length;

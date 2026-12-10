@@ -53,7 +53,7 @@ export function createRetrievalService({ embeddingService, embeddingRepository, 
         return { model, candidateCount: 0, matches: [] };
       }
 
-      const { vector } = await embeddingService.embedQuestion(question);
+      const { vector } = await embeddingService.embedQuestion(question, { requestId });
       const { matches: ranked, skipped } = rankBySimilarity(vector, candidates, { topK, similarityThreshold });
 
       const sourcesById = new Map(chunkRepository.findSourcesByIds(ranked.map((m) => m.chunkId)).map((s) => [s.chunkId, s]));

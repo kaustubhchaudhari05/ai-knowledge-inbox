@@ -120,8 +120,8 @@ export function createOpenAiCompatibleClient({
     }
   }
 
-  function embedBatch(texts) {
-    return logged('embed', embeddingModel, { inputCount: texts.length }, async () => {
+  function embedBatch(texts, requestId) {
+    return logged('embed', embeddingModel, { requestId, inputCount: texts.length }, async () => {
       // 'float' explicitly: the SDK default (base64) is not supported by every compatible provider.
       const response = await client.embeddings.create({ model: embeddingModel, input: texts, encoding_format: 'float' });
       const vectors = readEmbeddings(response, texts.length);
@@ -134,11 +134,14 @@ export function createOpenAiCompatibleClient({
     embeddingModel,
     chatModel,
 
-    /** Returns one vector per input text, in the same order. */
-    async embed(texts) {
+    /**
+     * Returns one vector per input text, in the same order.
+     * @param options.requestId included in the log lines, to match AI calls to API requests
+     */
+    async embed(texts, { requestId } = {}) {
       const vectors = [];
       for (let start = 0; start < texts.length; start += embeddingBatchSize) {
-        vectors.push(...(await embedBatch(texts.slice(start, start + embeddingBatchSize))));
+        vectors.push(...(await embedBatch(texts.slice(start, start + embeddingBatchSize), requestId)));
       }
       if (vectors.some((vector) => vector.length !== vectors[0].length)) {
         throw invalidResponse('embeddings have different dimensions');
@@ -149,10 +152,11 @@ export function createOpenAiCompatibleClient({
     /**
      * One chat completion.
      * @param messages [{ role: 'system' | 'user', content }]
+     * @param options.requestId included in the log line
      * @returns {{ text: string, finishReason: string | null }}
      */
-    chat(messages, { temperature = AI_CLIENT_DEFAULTS.chatTemperature } = {}) {
-      return logged('chat', chatModel, { messageCount: messages.length }, async () => {
+    chat(messages, { temperature = AI_CLIENT_DEFAULTS.chatTemperature, requestId } = {}) {
+      return logged('chat', chatModel, { requestId, messageCount: messages.length }, async () => {
         const response = await client.chat.completions.create({ model: chatModel, messages, temperature });
         const answer = readChatCompletion(response);
         return {

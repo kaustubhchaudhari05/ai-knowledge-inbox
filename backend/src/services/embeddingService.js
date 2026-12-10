@@ -14,11 +14,12 @@ export function createEmbeddingService({ aiClient }) {
     /**
      * Embeds chunks in order.
      * @param chunks [{ chunkIndex, content }]
+     * @param context { requestId } passed to the AI client for logging
      * @returns {{ model: string, vectors: number[][] }} vectors[i] belongs to chunks[i]
      */
-    async embedChunks(chunks) {
+    async embedChunks(chunks, { requestId } = {}) {
       if (chunks.length === 0) return { model: aiClient.embeddingModel, vectors: [] };
-      const vectors = await aiClient.embed(chunks.map((chunk) => chunk.content));
+      const vectors = await aiClient.embed(chunks.map((chunk) => chunk.content), { requestId });
       if (vectors.length !== chunks.length) {
         throw new AppError(502, 'AI_INVALID_RESPONSE', 'The AI provider returned the wrong number of embeddings');
       }
@@ -29,8 +30,8 @@ export function createEmbeddingService({ aiClient }) {
      * Embeds a question with the same model as the chunks.
      * @returns {{ model: string, vector: number[] }}
      */
-    async embedQuestion(question) {
-      const vectors = await aiClient.embed([question]);
+    async embedQuestion(question, { requestId } = {}) {
+      const vectors = await aiClient.embed([question], { requestId });
       if (vectors.length !== 1) {
         throw new AppError(502, 'AI_INVALID_RESPONSE', 'The AI provider returned the wrong number of embeddings');
       }

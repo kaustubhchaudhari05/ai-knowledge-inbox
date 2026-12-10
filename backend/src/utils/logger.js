@@ -1,6 +1,19 @@
 const LEVEL_PRIORITY = { debug: 10, info: 20, warn: 30, error: 40, silent: 100 };
 
 /**
+ * JSON for one log entry. Logging must never break a request, so if the fields
+ * cannot be serialised (BigInt, circular objects) a line without them is written.
+ */
+function serialise(entry) {
+  try {
+    return JSON.stringify(entry);
+  } catch (err) {
+    const { time, level, message } = entry;
+    return JSON.stringify({ time, level, message, logError: `fields could not be serialised: ${err.message}` });
+  }
+}
+
+/**
  * Minimal structured logger: one JSON object per line.
  * Callers must not pass secrets or full user content in `fields`.
  */
@@ -9,7 +22,7 @@ export function createLogger({ level = 'info', write = (line) => process.stdout.
 
   function log(entryLevel, message, fields = {}) {
     if (LEVEL_PRIORITY[entryLevel] < threshold) return;
-    write(JSON.stringify({ time: new Date().toISOString(), level: entryLevel, message, ...fields }));
+    write(serialise({ time: new Date().toISOString(), level: entryLevel, message, ...fields }));
   }
 
   return {

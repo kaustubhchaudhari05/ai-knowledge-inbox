@@ -3,6 +3,7 @@ import { isDatabaseUnavailableError } from '../utils/databaseErrors.js';
 
 function sendError(res, req, status, code, message, details) {
   const body = { error: { code, message }, requestId: req.id };
+  res.locals.errorCode = code; // added to the 'request completed' log line
   if (details !== undefined) body.error.details = details;
   res.status(status).json(body);
 }

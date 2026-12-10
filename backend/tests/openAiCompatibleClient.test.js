@@ -261,3 +261,18 @@ test('chat logs token usage but never the messages or the answer', async () => {
   assert.equal(entry.finishReason, 'stop');
   assert.equal(entry.outcome, 'success');
 });
+
+test('log lines carry the request id of the API request that made the AI call', async () => {
+  const lines = [];
+  const logger = createLogger({ write: (line) => lines.push(JSON.parse(line)) });
+  await client({ logger, embeddingBatchSize: 1 }).embed(['a', 'b'], { requestId: 'req-embed' });
+  await client({ logger }).embed(['c']); // without a request id (e.g. scripts)
+  respond = (body, req, res) => sendJson(res, 200, chatCompletion('An answer.'));
+  await client({ logger }).chat(MESSAGES, { requestId: 'req-chat' });
+
+  const aiLines = lines.filter((line) => line.message === 'ai request');
+  assert.deepEqual(
+    aiLines.map((line) => [line.operation, line.requestId]),
+    [['embed', 'req-embed'], ['embed', 'req-embed'], ['embed', undefined], ['chat', 'req-chat']],
+  );
+});
