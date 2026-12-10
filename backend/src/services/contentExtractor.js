@@ -86,10 +86,15 @@ function extractTitle(root, pageUrl) {
   return truncateTitle(title ?? titleFromUrl(pageUrl));
 }
 
-/** Extracts { title, text } from an HTML document. Tolerates malformed HTML. */
+/**
+ * Extracts { title, text, requiresJavaScript } from an HTML document. Tolerates malformed HTML.
+ * requiresJavaScript: no readable text, but the page has scripts — typically a single-page app
+ * whose content is rendered in the browser (scripts are never run here).
+ */
 export function extractFromHtml(html, pageUrl) {
   const root = parse(html, { comment: false });
   const title = extractTitle(root, pageUrl);
+  const hasScripts = root.querySelector('script') !== null;
 
   for (const element of root.querySelectorAll(REMOVED_SELECTOR)) element.remove();
   // The title is extracted separately, so its text must not appear in the content
@@ -104,13 +109,13 @@ export function extractFromHtml(html, pageUrl) {
   const mainText = main ? textOf(main) : '';
   const text = mainText.length >= EXTRACTION_LIMITS.minArticleLength ? mainText : textOf(body);
 
-  return { title, text };
+  return { title, text, requiresJavaScript: text === '' && hasScripts };
 }
 
-/** Extracts { title, text } from a fetched page ({ body, contentType, finalUrl }). */
+/** Extracts { title, text, requiresJavaScript } from a fetched page ({ body, contentType, finalUrl }). */
 export function extractPageContent({ body, contentType, finalUrl }) {
   if (contentType === 'text/plain') {
-    return { title: truncateTitle(titleFromUrl(finalUrl)), text: normaliseText(body) };
+    return { title: truncateTitle(titleFromUrl(finalUrl)), text: normaliseText(body), requiresJavaScript: false };
   }
   return extractFromHtml(body, finalUrl);
 }

@@ -4,6 +4,10 @@ import { INGEST_LIMITS } from '../validators/ingestValidator.js';
 import { extractPageContent } from './contentExtractor.js';
 import { chunkText } from './chunkingService.js';
 
+export const JAVASCRIPT_REQUIRED_MESSAGE =
+  'This page builds its content with JavaScript, which the app does not run. ' +
+  'Open it in your browser, copy the text you need and save it as a note.';
+
 /** Cuts text to the content limit, preferring to end at a paragraph boundary. */
 function truncateContent(text, maxLength) {
   if (text.length <= maxLength) return { content: text, truncated: false };
@@ -36,7 +40,10 @@ export function createIngestionService({
 
   async function prepareUrl({ url }) {
     const page = await urlFetcher.fetchPage(url);
-    const { title, text } = extractPageContent(page);
+    const { title, text, requiresJavaScript } = extractPageContent(page);
+    if (requiresJavaScript) {
+      throw new UnprocessableError('EXTRACTION_FAILED', JAVASCRIPT_REQUIRED_MESSAGE, { reason: 'JAVASCRIPT_REQUIRED' });
+    }
     if (text === '') {
       throw new UnprocessableError('EXTRACTION_FAILED', 'No readable text could be extracted from this page');
     }

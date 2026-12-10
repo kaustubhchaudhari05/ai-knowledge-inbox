@@ -1,4 +1,5 @@
 import { AppError } from '../utils/errors.js';
+import { isDatabaseUnavailableError } from '../utils/databaseErrors.js';
 
 function sendError(res, req, status, code, message, details) {
   const body = { error: { code, message }, requestId: req.id };
@@ -13,6 +14,7 @@ export function notFoundHandler(req, res) {
 
 /**
  * Central error handler. Known errors keep their status and message;
+ * an unavailable database (closed, locked, disk problems) becomes 503;
  * anything else becomes a generic 500 so internals are never exposed.
  */
 export function createErrorHandler(logger) {
@@ -29,6 +31,16 @@ export function createErrorHandler(logger) {
     }
     if (err.type === 'entity.too.large') {
       return sendError(res, req, 413, 'PAYLOAD_TOO_LARGE', 'Request body is too large');
+    }
+
+    if (isDatabaseUnavailableError(err)) {
+      logger.error('database unavailable', {
+        requestId: req.id,
+        errorCode: err.code,
+        sqliteCode: err.errcode,
+        errorMessage: err.message,
+      });
+      return sendError(res, req, 503, 'DATABASE_UNAVAILABLE', 'The database is temporarily unavailable. Please try again.');
     }
 
     logger.error('unhandled error', {

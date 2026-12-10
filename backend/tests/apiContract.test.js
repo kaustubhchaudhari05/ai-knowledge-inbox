@@ -178,7 +178,7 @@ test('malformed JSON and oversized bodies use the error shape too', async () => 
 
 // --- Database failure ------------------------------------------------------------------------
 
-test('when the database is unavailable, every endpoint fails safely', async () => {
+test('when the database is unavailable, every endpoint returns 503 without internals', async () => {
   server.db.close();
 
   assert.equal((await call('GET', '/health')).status, 503);
@@ -192,8 +192,8 @@ test('when the database is unavailable, every endpoint fails safely', async () =
   ];
   for (const [method, path, body] of failing) {
     const res = await call(method, path, body);
-    assertError(res, 500, 'INTERNAL_ERROR');
-    assert.equal(res.body.error.message, 'An unexpected error occurred', `${method} ${path} must not leak internals`);
-    assert.doesNotMatch(res.text, /sqlite|database|stack/i);
+    assertError(res, 503, 'DATABASE_UNAVAILABLE');
+    assert.equal(res.body.error.message, 'The database is temporarily unavailable. Please try again.');
+    assert.doesNotMatch(res.text, /sqlite|not open|stack|ERR_/i, `${method} ${path} must not leak internals`);
   }
 });

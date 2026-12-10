@@ -54,6 +54,7 @@ test('does not repeat the title in the text of pages without <head> or <body>', 
   assert.deepEqual(extractFromHtml('<title>Page</title><p>Readable page text.</p>', PAGE_URL), {
     title: 'Page',
     text: 'Readable page text.',
+    requiresJavaScript: false,
   });
 });
 
@@ -68,9 +69,21 @@ test('returns empty text when there is nothing readable', () => {
   assert.equal(extractFromHtml('<html><body><script>x()</script><nav>menu</nav></body></html>', PAGE_URL).text, '');
 });
 
+test('flags pages whose content is rendered by JavaScript', () => {
+  // The shell of a single-page app, as served by https://www.passportindia.gov.in/psp/FeeCalculator.
+  const appShell =
+    '<!doctype html><html><head><title>Passport Seva</title><script defer src="/psp/static/js/main.js"></script></head>' +
+    '<body><noscript>You need to enable JavaScript to run this app.</noscript><div id="root"></div></body></html>';
+  assert.deepEqual(extractFromHtml(appShell, PAGE_URL), { title: 'Passport Seva', text: '', requiresJavaScript: true });
+
+  // Scripts with readable text, or no text without scripts, are not flagged.
+  assert.equal(extractFromHtml('<body><script>x()</script><p>Real text.</p></body>', PAGE_URL).requiresJavaScript, false);
+  assert.equal(extractFromHtml('<body><nav>menu</nav></body>', PAGE_URL).requiresJavaScript, false);
+});
+
 test('handles plain-text pages', () => {
   const result = extractPageContent({ body: 'Line 1\r\n\r\n\r\nLine   2 ', contentType: 'text/plain', finalUrl: 'https://example.com/notes.txt' });
-  assert.deepEqual(result, { title: 'example.com/notes.txt', text: 'Line 1\n\nLine 2' });
+  assert.deepEqual(result, { title: 'example.com/notes.txt', text: 'Line 1\n\nLine 2', requiresJavaScript: false });
 });
 
 test('normaliseText collapses whitespace but keeps paragraph breaks', () => {

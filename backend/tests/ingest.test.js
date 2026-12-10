@@ -4,6 +4,7 @@ import { startTestServer, fakeUrlFetcher } from './helpers/testServer.js';
 import { INGEST_LIMITS } from '../src/validators/ingestValidator.js';
 import { createUrlFetcher } from '../src/services/urlFetcher.js';
 import { AppError } from '../src/utils/errors.js';
+import { JAVASCRIPT_REQUIRED_MESSAGE } from '../src/services/ingestionService.js';
 
 let server;
 beforeEach(async () => {
@@ -148,8 +149,20 @@ test('truncates very long pages to the content limit', async () => {
 });
 
 test('returns 422 when no readable text can be extracted', async () => {
-  await withFetcher(fakeUrlFetcher({ body: '<html><body><script>app()</script></body></html>' }), async () => {
-    await expectError(await postIngest({ sourceType: 'url', url: 'https://example.com/app' }), 422, 'EXTRACTION_FAILED');
+  await withFetcher(fakeUrlFetcher({ body: '<html><body><nav>Menu only</nav></body></html>' }), async () => {
+    const body = await expectError(await postIngest({ sourceType: 'url', url: 'https://example.com/empty' }), 422, 'EXTRACTION_FAILED');
+    assert.equal(body.error.message, 'No readable text could be extracted from this page');
+    assert.equal(body.error.details, undefined);
+  });
+});
+
+test('explains that JavaScript-only pages cannot be read and suggests saving a note', async () => {
+  const appShell = '<html><head><title>App</title><script src="/main.js"></script></head><body><div id="root"></div></body></html>';
+  await withFetcher(fakeUrlFetcher({ body: appShell }), async () => {
+    const body = await expectError(await postIngest({ sourceType: 'url', url: 'https://example.com/app' }), 422, 'EXTRACTION_FAILED');
+    assert.equal(body.error.message, JAVASCRIPT_REQUIRED_MESSAGE);
+    assert.match(body.error.message, /JavaScript.*save it as a note/s);
+    assert.deepEqual(body.error.details, { reason: 'JAVASCRIPT_REQUIRED' });
   });
 });
 
